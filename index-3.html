@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PartageSortie — Partage de frais entre amis</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --brand-teal: #358580;
+      --brand-blue: #1B4F72;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .print-break { page-break-inside: avoid; }
+      .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <!-- En-tête -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 min-h-20 flex items-center justify-between gap-4">
+      <button
+        id="btn-home"
+        type="button"
+        class="flex items-center gap-3 text-left group focus:outline-none"
+        aria-label="Accueil PartageSortie"
+      >
+        <div class="relative h-16 w-16 sm:h-20 sm:w-20 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0 shadow-sm">
+          <img
+            id="brand-logo"
+            src="./logo%20amis.jpeg"
+            alt="Logo PartageSortie"
+            class="h-full w-full object-cover"
+            onerror="this.style.display='none'; document.getElementById('brand-logo-fallback').classList.remove('hidden');"
+          />
+          <svg id="brand-logo-fallback" class="hidden h-10 w-10 sm:h-12 sm:w-12" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <circle cx="24" cy="32" r="15" stroke="#358580" stroke-width="6" />
+            <circle cx="40" cy="32" r="15" stroke="#1B4F72" stroke-width="6" />
+          </svg>
+        </div>
+        <div>
+          <div class="font-bold text-slate-900 leading-tight group-hover:text-[#1B4F72] transition-colors">
+            PartageSortie
+          </div>
+          <div class="text-xs text-slate-500 hidden sm:block">
+            Événements, soldes &amp; remboursements
+          </div>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <button
+          id="btn-example"
+          type="button"
+          class="px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
+        >
+          Exemple
+        </button>
+        <button
+          id="btn-new-event-top"
+          type="button"
+          class="px-3.5 py-1.5 text-sm font-semibold rounded-lg text-white bg-[#1B4F72] hover:bg-[#153e5a] transition-colors"
+        >
+          + Nouvel événement
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Barre de statut Firebase / Sync -->
+  <div class="bg-slate-900 text-slate-100 text-xs no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="sync-dot" class="h-2 w-2 rounded-full bg-amber-400"></span>
+        <span id="sync-status">Synchronisation locale (localStorage) — connexion Firestore en cours...</span>
+      </div>
+      <span class="text-slate-400 hidden sm:inline">Projet : partage-6ba83</span>
+    </div>
+  </div>
+
+  <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+    <!-- Vue Accueil / Événements -->
+    <section id="view-home" class="space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-bold text-slate-900">Vos événements</h1>
+          <p class="text-sm text-slate-600 mt-1">
+            Choisissez une sortie existante ou créez-en une nouvelle. Identifiez-vous sur chaque événement, exportez en PDF ou Excel (.csv), et nettoyez les échéances passées.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button
+            id="btn-purge-expired"
+            type="button"
+            class="px-3.5 py-2 text-sm font-medium rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            Supprimer les événements échus (<span id="expired-count">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Création rapide d'événement -->
+      <form id="form-create-event" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-3 items-end no-print">
+        <div class="md:col-span-5">
+          <label for="new-event-name" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">
+            Nom de l'événement
+          </label>
+          <input
+            id="new-event-name"
+            type="text"
+            required
+            placeholder="Ex. Week-end à Arcachon, Dîner d'équipe..."
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#358580]"
+          />
+        </div>
+        <div class="md:col-span-3">
+          <label for="new-event-due" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">
+            Date d'échéance
+          </label>
+          <input
+            id="new-event-due"
+            type="date"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#358580]"
+          />
+        </div>
+        <div class="md:col-span-2">
+          <label for="new-event-currency" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">
+            Devise
+          </label>
+          <select
+            id="new-event-currency"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#358580]"
+          >
+            <option value="€" selected>EUR (€)</option>
+            <option value="$">USD ($)</option>
+            <option value="£">GBP (£)</option>
+            <option value="CHF">CHF</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <button
+            type="submit"
+            class="w-full px-4 py-2 rounded-xl font-semibold text-white bg-[#358580] hover:bg-[#2b6d69] transition-colors"
+          >
+            Créer
+          </button>
+        </div>
+      </form>
+
+      <!-- Liste des événements -->
+      <div id="events-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Vue Détail d'un événement -->
+    <section id="view-event" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+          <div class="space-y-2">
+            <button
+              id="btn-back-home"
+              type="button"
+              class="text-sm font-medium text-[#1B4F72] hover:underline no-print"
+            >
+              ← Retour aux événements
+            </button>
+            <div class="flex flex-wrap items-center gap-3">
+              <h2 id="event-title" class="text-2xl font-bold text-slate-900"></h2>
+              <span id="event-due-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full"></span>
+            </div>
+            <p id="event-meta" class="text-sm text-slate-500"></p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <button
+              id="btn-rename-event"
+              type="button"
+              class="px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100"
+            >
+              Renommer / Échéance
+            </button>
+            <button
+              id="btn-export-csv"
+              type="button"
+              class="px-3 py-2 text-sm font-medium rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+            >
+              Export Excel (.csv)
+            </button>
+            <button
+              id="btn-export-pdf"
+              type="button"
+              class="px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100"
+            >
+              Export PDF
+            </button>
+            <button
+              id="btn-share-whatsapp"
+              type="button"
+              class="px-3 py-2 text-sm font-semibold rounded-xl text-white bg-[#358580] hover:bg-[#2b6d69]"
+            >
+              Partager WhatsApp
+            </button>
+            <button
+              id="btn-delete-event"
+              type="button"
+              class="px-3 py-2 text-sm font-medium rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50"
+            >
+              Supprimer
+            </button>
+          </div>
+        </div>
+
+        <!-- Identification personnelle sur l'événement -->
+        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+          <div class="flex items-center gap-3">
+            <label for="who-am-i" class="text-sm font-semibold text-slate-700">
+              Qui êtes-vous sur cet événement ?
+            </label>
+            <select
+              id="who-am-i"
+              class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#358580]"
+            >
+              <option value="">— Non identifié —</option>
+            </select>
+          </div>
+          <div id="my-summary" class="text-sm font-medium text-slate-600"></div>
+        </div>
+      </div>
+
+      <!-- Indicateurs clés -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 print-break">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total dépensé</div>
+          <div id="kpi-total" class="text-2xl font-bold text-slate-900 mt-1">0,00 €</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Participants</div>
+          <div id="kpi-participants" class="text-2xl font-bold text-slate-900 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Virements nécessaires</div>
+          <div id="kpi-settlements" class="text-2xl font-bold text-[#1B4F72] mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Colonne gauche : Participants & Factures -->
+        <div class="lg:col-span-7 space-y-6">
+          <!-- Participants -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4 print-break">
+            <h3 class="text-lg font-bold text-slate-900">Participants</h3>
+            <form id="form-add-participant" class="flex gap-2 no-print">
+              <input
+                id="participant-name"
+                type="text"
+                required
+                placeholder="Prénom ou nom..."
+                class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#358580]"
+              />
+              <button
+                type="submit"
+                class="px-4 py-2 rounded-xl font-semibold text-white bg-[#1B4F72] hover:bg-[#153e5a]"
+              >
+                Ajouter
+              </button>
+            </form>
+            <div id="participants-list" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <!-- Ajouter une facture -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4 no-print">
+            <h3 class="text-lg font-bold text-slate-900">Ajouter une facture</h3>
+            <form id="form-add-expense" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="expense-title" class="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                    Libellé
+                  </label>
+                  <input
+                    id="expense-title"
+                    type="text"
+                    required
+                    placeholder="Ex. Essence, Courses, Restaurant..."
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#358580]"
+                  />
+                </div>
+                <div>
+                  <label for="expense-amount" class="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                    Montant
+                  </label>
+                  <input
+                    id="expense-amount"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    placeholder="0.00"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#358580]"
+                  />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="expense-payer" class="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                    Payé par
+                  </label>
+                  <select
+                    id="expense-payer"
+                    required
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#358580]"
+                  ></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                    Répartition entre
+                  </label>
+                  <div id="expense-shares" class="flex flex-wrap gap-2 pt-1"></div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                class="w-full sm:w-auto px-5 py-2.5 rounded-xl font-semibold text-white bg-[#358580] hover:bg-[#2b6d69]"
+              >
+                Enregistrer la facture
+              </button>
+            </form>
+          </div>
+
+          <!-- Historique des factures -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 print-break">
+            <h3 class="text-lg font-bold text-slate-900">Factures cumulées</h3>
+            <div id="expenses-list" class="divide-y divide-slate-100"></div>
+          </div>
+        </div>
+
+        <!-- Colonne droite : Soldes & Remboursements optimaux -->
+        <div class="lg:col-span-5 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 print-break">
+            <h3 class="text-lg font-bold text-slate-900">Soldes par participant</h3>
+            <div id="balances-list" class="space-y-2"></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 print-break">
+            <h3 class="text-lg font-bold text-slate-900">Remboursements optimaux</h3>
+            <p class="text-xs text-slate-500">
+              Qui doit payer combien à qui pour équilibrer l'événement.
+            </p>
+            <div id="settlements-list" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bloc bas de page : Virements à effectuer pour équilibrer les comptes -->
+      <div id="bottom-transfers-section" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 print-break">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h3 class="text-xl font-bold text-slate-900">Virements à effectuer pour équilibrer les comptes</h3>
+            <p class="text-sm text-slate-500">
+              Récapitulatif final des paiements entre participants (avec suivi « Payé »).
+            </p>
+          </div>
+          <span id="transfers-progress-badge" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700 self-start sm:self-auto">
+            0 / 0 réglé
+          </span>
+        </div>
+        <div id="bottom-transfers-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+    import { getAnalytics, isSupported as analyticsIsSupported } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      writeBatch,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDFE0hhxQgwwkAiWKmCSAUZcPJuphuHHYI",
+      authDomain: "partage-6ba83.firebaseapp.com",
+      projectId: "partage-6ba83",
+      storageBucket: "partage-6ba83.firebasestorage.app",
+      messagingSenderId: "747480671793",
+      appId: "1:747480671793:web:7ad7e2a40ff489f90c9710",
+      measurementId: "G-NHMPDYTVFE"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    analyticsIsSupported().then((ok) => {
+      if (ok) getAnalytics(app);
+    }).catch(() => {});
+
+    const db = getFirestore(app);
+    const eventsCol = collection(db, "events");
+    let firestoreReady = false;
+
+    function setSyncStatus(mode, text) {
+      const dot = document.getElementById("sync-dot");
+      const label = document.getElementById("sync-status");
+      if (!dot || !label) return;
+      label.textContent = text;
+      dot.className = "h-2 w-2 rounded-full " + (
+        mode === "ok" ? "bg-emerald-400" :
+        mode === "err" ? "bg-rose-400" : "bg-amber-400"
+      );
+    }
+
+    const STORAGE_KEY = "partagesortie_v1";
+
+    function uid() {
+      return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    }
+
+    function todayISO() {
+      const d = new Date();
+      const off = d.getTimezoneOffset();
+      const local = new Date(d.getTime() - off * 60000);
+      return local.toISOString().slice(0, 10);
+    }
+
+    function isExpired(dueDate) {
+      if (!dueDate) return false;
+      return dueDate < todayISO();
+    }
+
+    function formatMoney(amount, currency = "€") {
+      const val = Number(amount || 0);
+      return `${val.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+    }
+
+    function createSampleState() {
+      const future = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+      const past = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+      const e1 = {
+        id: uid(),
+        name: "Week-end côte atlantique",
+        dueDate: future,
+        currency: "€",
+        identifiedId: "",
+        participants: [
+          { id: "p1", name: "Camille" },
+          { id: "p2", name: "Lucas" },
+          { id: "p3", name: "Chloé" },
+          { id: "p4", name: "Mehdi" }
+        ],
+        expenses: [
+          { id: "x1", title: "Location maison", amount: 320, payerId: "p1", shareIds: ["p1", "p2", "p3", "p4"] },
+          { id: "x2", title: "Courses & apéro", amount: 112, payerId: "p2", shareIds: ["p1", "p2", "p3", "p4"] },
+          { id: "x3", title: "Péage & essence", amount: 78, payerId: "p3", shareIds: ["p1", "p2", "p3"] }
+        ]
+      };
+      e1.identifiedId = "p1";
+
+      const e2 = {
+        id: uid(),
+        name: "Soirée bowling (échu)",
+        dueDate: past,
+        currency: "€",
+        identifiedId: "",
+        participants: [
+          { id: "q1", name: "Camille" },
+          { id: "q2", name: "Lucas" }
+        ],
+        expenses: [
+          { id: "y1", title: "Parties & boissons", amount: 54, payerId: "q2", shareIds: ["q1", "q2"] }
+        ]
+      };
+
+      return { activeEventId: null, events: [e1, e2] };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createSampleState();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.events)) return createSampleState();
+        return { activeEventId: parsed.activeEventId || null, events: parsed.events };
+      } catch {
+        return createSampleState();
+      }
+    }
+
+    let state = loadState();
+    const hashMatch = window.location.hash.match(/^#event=(.+)$/);
+    if (hashMatch && hashMatch[1]) {
+      state.activeEventId = decodeURIComponent(hashMatch[1]);
+    }
+
+    function saveState(changedEvent = null, deletedEventId = null) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (!firestoreReady) return;
+      if (deletedEventId) {
+        deleteDoc(doc(db, "events", deletedEventId)).catch((err) => {
+          console.error("Firestore delete error:", err);
+          setSyncStatus("err", "Erreur suppression Firestore (vérifiez les règles)");
+        });
+      }
+      if (changedEvent) {
+        const payload = {
+          name: changedEvent.name,
+          dueDate: changedEvent.dueDate || "",
+          currency: changedEvent.currency || "€",
+          identifiedId: changedEvent.identifiedId || "",
+          participants: changedEvent.participants || [],
+          expenses: changedEvent.expenses || [],
+          settledTransfers: changedEvent.settledTransfers || {},
+          updatedAt: serverTimestamp()
+        };
+        setDoc(doc(db, "events", changedEvent.id), payload, { merge: true }).catch((err) => {
+          console.error("Firestore write error:", err);
+          setSyncStatus("err", "Erreur écriture Firestore (vérifiez les règles)");
+        });
+      }
+    }
+
+    function getActiveEvent() {
+      return state.events.find((e) => e.id === state.activeEventId) || null;
+    }
+
+    function computeBalances(ev) {
+      const map = {};
+      ev.participants.forEach((p) => { map[p.id] = 0; });
+      ev.expenses.forEach((exp) => {
+        const targets = (exp.shareIds && exp.shareIds.length)
+          ? exp.shareIds.filter((id) => id in map)
+          : ev.participants.map((p) => p.id);
+        if (!targets.length) return;
+        const share = exp.amount / targets.length;
+        if (exp.payerId in map) map[exp.payerId] += exp.amount;
+        targets.forEach((id) => { map[id] -= share; });
+      });
+      return map;
+    }
+
+    function computeSettlements(ev, balances) {
+      const nameOf = (id) => ev.participants.find((p) => p.id === id)?.name || "Inconnu";
+      const debtors = [];
+      const creditors = [];
+      Object.entries(balances).forEach(([id, bal]) => {
+        const rounded = Math.round(bal * 100) / 100;
+        if (rounded < -0.01) debtors.push({ id, amount: -rounded });
+        if (rounded > 0.01) creditors.push({ id, amount: rounded });
+      });
+      debtors.sort((a, b) => b.amount - a.amount);
+      creditors.sort((a, b) => b.amount - a.amount);
+
+      const transfers = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amount, creditors[j].amount);
+        transfers.push({
+          fromId: debtors[i].id,
+          toId: creditors[j].id,
+          from: nameOf(debtors[i].id),
+          to: nameOf(creditors[j].id),
+          amount: Math.round(pay * 100) / 100
+        });
+        debtors[i].amount -= pay;
+        creditors[j].amount -= pay;
+        if (debtors[i].amount < 0.01) i++;
+        if (creditors[j].amount < 0.01) j++;
+      }
+      return transfers;
+    }
+
+    function render() {
+      const expiredEvents = state.events.filter((e) => isExpired(e.dueDate));
+      document.getElementById("expired-count").textContent = expiredEvents.length;
+      document.getElementById("btn-purge-expired").disabled = expiredEvents.length === 0;
+
+      const ev = getActiveEvent();
+      const viewHome = document.getElementById("view-home");
+      const viewEvent = document.getElementById("view-event");
+
+      if (!ev) {
+        viewHome.classList.remove("hidden");
+        viewEvent.classList.add("hidden");
+        renderHome();
+      } else {
+        viewHome.classList.add("hidden");
+        viewEvent.classList.remove("hidden");
+        renderEvent(ev);
+      }
+    }
+
+    function renderHome() {
+      const grid = document.getElementById("events-grid");
+      if (!state.events.length) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-slate-500">
+            Aucun événement pour le moment. Utilisez le formulaire ci-dessus pour créer votre première sortie.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = state.events.map((ev) => {
+        const total = ev.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+        const expired = isExpired(ev.dueDate);
+        const badge = ev.dueDate
+          ? expired
+            ? `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700">Échéance atteinte</span>`
+            : `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Échéance ${ev.dueDate}</span>`
+          : `<span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">Sans échéance</span>`;
+
+        const me = ev.participants.find((p) => p.id === ev.identifiedId);
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4 hover:border-[#358580] transition-colors">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="font-bold text-lg text-slate-900">${escapeHtml(ev.name)}</h3>
+                ${badge}
+              </div>
+              <div class="text-sm text-slate-500">
+                ${ev.participants.length} participant(s) · ${ev.expenses.length} facture(s)
+              </div>
+              <div class="text-xl font-bold text-[#1B4F72]">
+                ${formatMoney(total, ev.currency)}
+              </div>
+              <div class="text-xs text-slate-500">
+                Identifié : <span class="font-medium text-slate-700">${me ? escapeHtml(me.name) : "Aucun"}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                data-open-event="${ev.id}"
+                class="flex-1 px-3 py-2 text-sm font-semibold rounded-xl text-white bg-[#1B4F72] hover:bg-[#153e5a]"
+              >
+                Ouvrir
+              </button>
+              <button
+                type="button"
+                data-delete-event="${ev.id}"
+                class="px-3 py-2 text-sm font-medium rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50"
+              >
+                Supprimer
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-open-event]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.activeEventId = btn.dataset.openEvent;
+          window.location.hash = "event=" + encodeURIComponent(state.activeEventId);
+          saveState();
+          render();
+        });
+      });
+
+      grid.querySelectorAll("[data-delete-event]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.deleteEvent;
+          if (!confirm("Supprimer cet événement ?")) return;
+          state.events = state.events.filter((e) => e.id !== id);
+          if (state.activeEventId === id) state.activeEventId = null;
+          saveState(null, id);
+          render();
+        });
+      });
+    }
+
+    function renderEvent(ev) {
+      const total = ev.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+      const balances = computeBalances(ev);
+      const settlements = computeSettlements(ev, balances);
+      const expired = isExpired(ev.dueDate);
+
+      document.getElementById("event-title").textContent = ev.name;
+      document.getElementById("event-meta").textContent =
+        `Devise : ${ev.currency}${ev.dueDate ? ` · Date limite : ${ev.dueDate}` : ""}`;
+
+      const badge = document.getElementById("event-due-badge");
+      if (!ev.dueDate) {
+        badge.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600";
+        badge.textContent = "Sans échéance";
+      } else if (expired) {
+        badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700";
+        badge.textContent = "Échéance atteinte";
+      } else {
+        badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700";
+        badge.textContent = `Échéance ${ev.dueDate}`;
+      }
+
+      // Qui êtes-vous ?
+      const whoSelect = document.getElementById("who-am-i");
+      whoSelect.innerHTML = `<option value="">— Non identifié —</option>` + ev.participants.map((p) =>
+        `<option value="${p.id}" ${p.id === ev.identifiedId ? "selected" : ""}>${escapeHtml(p.name)}</option>`
+      ).join("");
+
+      const mySummary = document.getElementById("my-summary");
+      if (ev.identifiedId && ev.identifiedId in balances) {
+        const myBal = balances[ev.identifiedId];
+        mySummary.innerHTML = myBal >= 0
+          ? `Votre solde : <span class="text-emerald-700 font-bold">+${formatMoney(myBal, ev.currency)}</span>`
+          : `Votre solde : <span class="text-rose-700 font-bold">${formatMoney(myBal, ev.currency)}</span>`;
+      } else {
+        mySummary.textContent = "";
+      }
+
+      // KPIs
+      document.getElementById("kpi-total").textContent = formatMoney(total, ev.currency);
+      document.getElementById("kpi-participants").textContent = ev.participants.length;
+      document.getElementById("kpi-settlements").textContent = settlements.length;
+
+      // Participants
+      const pList = document.getElementById("participants-list");
+      pList.innerHTML = ev.participants.map((p) => {
+        const isMe = p.id === ev.identifiedId;
+        return `
+          <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium ${isMe ? "bg-[#1B4F72] text-white" : "bg-slate-100 text-slate-800"}">
+            ${escapeHtml(p.name)}${isMe ? " (vous)" : ""}
+            <button type="button" data-remove-p="${p.id}" class="opacity-70 hover:opacity-100 no-print" title="Retirer">×</button>
+          </span>
+        `;
+      }).join("");
+
+      pList.querySelectorAll("[data-remove-p]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const pid = btn.dataset.removeP;
+          ev.participants = ev.participants.filter((p) => p.id !== pid);
+          if (ev.identifiedId === pid) ev.identifiedId = "";
+          saveState(ev);
+          render();
+        });
+      });
+
+      // Sélecteur payeur + répartition
+      const payerSelect = document.getElementById("expense-payer");
+      const defaultPayer = ev.identifiedId || ev.participants[0]?.id || "";
+      payerSelect.innerHTML = ev.participants.map((p) =>
+        `<option value="${p.id}" ${p.id === defaultPayer ? "selected" : ""}>${escapeHtml(p.name)}</option>`
+      ).join("");
+
+      const sharesBox = document.getElementById("expense-shares");
+      sharesBox.innerHTML = ev.participants.map((p) => `
+        <label class="inline-flex items-center gap-1.5 text-sm bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg cursor-pointer">
+          <input type="checkbox" name="share-p" value="${p.id}" checked class="accent-[#358580]" />
+          <span>${escapeHtml(p.name)}</span>
+        </label>
+      `).join("");
+
+      // Factures
+      const eList = document.getElementById("expenses-list");
+      if (!ev.expenses.length) {
+        eList.innerHTML = `<p class="text-sm text-slate-500 py-3">Aucune facture enregistrée.</p>`;
+      } else {
+        eList.innerHTML = ev.expenses.map((exp) => {
+          const payer = ev.participants.find((p) => p.id === exp.payerId)?.name || "Inconnu";
+          return `
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div>
+                <div class="font-semibold text-slate-900">${escapeHtml(exp.title)}</div>
+                <div class="text-xs text-slate-500">Payé par ${escapeHtml(payer)} · ${exp.shareIds.length} personne(s)</div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="font-bold text-slate-900">${formatMoney(exp.amount, ev.currency)}</span>
+                <button type="button" data-del-exp="${exp.id}" class="text-xs text-rose-600 hover:underline no-print">Supprimer</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        eList.querySelectorAll("[data-del-exp]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            ev.expenses = ev.expenses.filter((x) => x.id !== btn.dataset.delExp);
+            saveState();
+            render();
+          });
+        });
+      }
+
+      // Soldes
+      const bList = document.getElementById("balances-list");
+      bList.innerHTML = ev.participants.map((p) => {
+        const bal = balances[p.id] || 0;
+        const isMe = p.id === ev.identifiedId;
+        const cls = bal > 0.01 ? "text-emerald-700" : bal < -0.01 ? "text-rose-700" : "text-slate-600";
+        const sign = bal > 0.01 ? "+" : "";
+        return `
+          <div class="flex items-center justify-between px-3 py-2 rounded-xl ${isMe ? "bg-sky-50 border border-sky-200" : "bg-slate-50"}">
+            <span class="font-medium text-slate-800">${escapeHtml(p.name)}${isMe ? " (vous)" : ""}</span>
+            <span class="font-bold ${cls}">${sign}${formatMoney(bal, ev.currency)}</span>
+          </div>
+        `;
+      }).join("");
+
+      // Remboursements
+      if (!ev.settledTransfers) ev.settledTransfers = {};
+      const transferKey = (t) => `${t.fromId}->${t.toId}:${t.amount.toFixed(2)}`;
+      const sList = document.getElementById("settlements-list");
+      const bottomList = document.getElementById("bottom-transfers-list");
+      const progressBadge = document.getElementById("transfers-progress-badge");
+
+      if (!settlements.length) {
+        sList.innerHTML = `<p class="text-sm text-emerald-700 font-medium">Tous les comptes sont équilibrés.</p>`;
+        progressBadge.textContent = "Équilibré";
+        progressBadge.className = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 self-start sm:self-auto";
+        bottomList.innerHTML = `
+          <div class="col-span-full flex items-center justify-between px-4 py-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-medium">
+            <span>Aucun virement nécessaire : tous les comptes de cet événement sont équilibrés.</span>
+          </div>
+        `;
+      } else {
+        const doneCount = settlements.filter((t) => !!ev.settledTransfers[transferKey(t)]).length;
+        progressBadge.textContent = `${doneCount} / ${settlements.length} réglé(s)`;
+        progressBadge.className = doneCount === settlements.length
+          ? "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 self-start sm:self-auto"
+          : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-100 text-[#1B4F72] self-start sm:self-auto";
+
+        sList.innerHTML = settlements.map((t) => {
+          const mine = t.fromId === ev.identifiedId || t.toId === ev.identifiedId;
+          const paid = !!ev.settledTransfers[transferKey(t)];
+          return `
+            <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border ${paid ? "border-emerald-200 bg-emerald-50/50 opacity-80" : mine ? "border-[#358580] bg-teal-50/60" : "border-slate-200 bg-white"}">
+              <div class="text-sm ${paid ? "line-through text-slate-500" : ""}">
+                <span class="font-semibold text-slate-900">${escapeHtml(t.from)}</span>
+                <span class="text-slate-500"> doit payer </span>
+                <span class="font-semibold text-slate-900">${escapeHtml(t.to)}</span>
+              </div>
+              <span class="font-bold text-[#1B4F72]">${formatMoney(t.amount, ev.currency)}</span>
+            </div>
+          `;
+        }).join("");
+
+        bottomList.innerHTML = settlements.map((t) => {
+          const key = transferKey(t);
+          const paid = !!ev.settledTransfers[key];
+          const mine = t.fromId === ev.identifiedId || t.toId === ev.identifiedId;
+          return `
+            <div class="flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border ${paid ? "border-emerald-200 bg-emerald-50/60" : mine ? "border-[#358580] bg-teal-50/40" : "border-slate-200 bg-slate-50/60"}">
+              <div class="space-y-0.5">
+                <div class="text-sm font-semibold text-slate-900 ${paid ? "line-through text-slate-500" : ""}">
+                  ${escapeHtml(t.from)} → ${escapeHtml(t.to)}
+                </div>
+                <div class="text-xs text-slate-500">
+                  Virement de <span class="font-bold text-[#1B4F72]">${formatMoney(t.amount, ev.currency)}</span>
+                  ${mine ? " · Vous êtes concerné" : ""}
+                </div>
+              </div>
+              <button
+                type="button"
+                data-toggle-transfer="${escapeHtml(key)}"
+                class="no-print px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${paid ? "border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}"
+              >
+                ${paid ? "Payé ✓" : "Marquer payé"}
+              </button>
+            </div>
+          `;
+        }).join("");
+
+        bottomList.querySelectorAll("[data-toggle-transfer]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.dataset.toggleTransfer;
+            ev.settledTransfers[key] = !ev.settledTransfers[key];
+            saveState(ev);
+            render();
+          });
+        });
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Événements UI
+    document.getElementById("btn-home").addEventListener("click", () => {
+      state.activeEventId = null;
+      saveState();
+      render();
+    });
+
+    document.getElementById("btn-back-home").addEventListener("click", () => {
+      state.activeEventId = null;
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      saveState();
+      render();
+    });
+
+    document.getElementById("btn-new-event-top").addEventListener("click", () => {
+      state.activeEventId = null;
+      saveState();
+      render();
+      document.getElementById("new-event-name").focus();
+    });
+
+    document.getElementById("btn-example").addEventListener("click", () => {
+      if (!confirm("Charger les événements d'exemple ?")) return;
+      state = createSampleState();
+      saveState();
+      if (firestoreReady) {
+        const batch = writeBatch(db);
+        state.events.forEach((ev) => {
+          batch.set(doc(db, "events", ev.id), { ...ev, updatedAt: serverTimestamp() }, { merge: true });
+        });
+        batch.commit().catch((err) => console.error("Firestore sample seed error:", err));
+      }
+      render();
+    });
+
+    document.getElementById("btn-purge-expired").addEventListener("click", () => {
+      const expired = state.events.filter((e) => isExpired(e.dueDate));
+      if (!expired.length) return;
+      if (!confirm(`Supprimer ${expired.length} événement(s) dont l'échéance est arrivée à terme ?`)) return;
+      const expiredIds = expired.map((e) => e.id);
+      state.events = state.events.filter((e) => !isExpired(e.dueDate));
+      if (state.activeEventId && !state.events.some((e) => e.id === state.activeEventId)) {
+        state.activeEventId = null;
+      }
+      saveState();
+      if (firestoreReady && expiredIds.length) {
+        const batch = writeBatch(db);
+        expiredIds.forEach((id) => batch.delete(doc(db, "events", id)));
+        batch.commit().catch((err) => {
+          console.error("Firestore batch delete error:", err);
+          setSyncStatus("err", "Erreur suppression groupée Firestore");
+        });
+      }
+      render();
+    });
+
+    document.getElementById("form-create-event").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("new-event-name").value.trim();
+      const dueDate = document.getElementById("new-event-due").value;
+      const currency = document.getElementById("new-event-currency").value;
+      if (!name) return;
+      const ev = {
+        id: uid(),
+        name,
+        dueDate,
+        currency,
+        identifiedId: "",
+        participants: [],
+        expenses: []
+      };
+      state.events.unshift(ev);
+      state.activeEventId = ev.id;
+      saveState(ev);
+      e.target.reset();
+      render();
+    });
+
+    document.getElementById("who-am-i").addEventListener("change", (e) => {
+      const ev = getActiveEvent();
+      if (!ev) return;
+      ev.identifiedId = e.target.value;
+      saveState(ev);
+      render();
+    });
+
+    document.getElementById("form-add-participant").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const ev = getActiveEvent();
+      if (!ev) return;
+      const input = document.getElementById("participant-name");
+      const name = input.value.trim();
+      if (!name) return;
+      const p = { id: uid(), name };
+      ev.participants.push(p);
+      if (!ev.identifiedId) ev.identifiedId = p.id;
+      saveState(ev);
+      input.value = "";
+      render();
+    });
+
+    document.getElementById("form-add-expense").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const ev = getActiveEvent();
+      if (!ev || !ev.participants.length) return;
+      const title = document.getElementById("expense-title").value.trim();
+      const amount = parseFloat(document.getElementById("expense-amount").value);
+      const payerId = document.getElementById("expense-payer").value;
+      const shareIds = Array.from(document.querySelectorAll('input[name="share-p"]:checked')).map((el) => el.value);
+      if (!title || !(amount > 0) || !shareIds.length) return;
+      ev.expenses.unshift({ id: uid(), title, amount, payerId, shareIds });
+      saveState(ev);
+      e.target.reset();
+      render();
+    });
+
+    document.getElementById("btn-rename-event").addEventListener("click", () => {
+      const ev = getActiveEvent();
+      if (!ev) return;
+      const name = prompt("Nouveau nom de l'événement :", ev.name);
+      if (name && name.trim()) ev.name = name.trim();
+      const due = prompt("Date d'échéance (AAAA-MM-JJ, vide pour aucune) :", ev.dueDate || "");
+      if (due !== null) ev.dueDate = due.trim();
+      saveState(ev);
+      render();
+    });
+
+    document.getElementById("btn-delete-event").addEventListener("click", () => {
+      const ev = getActiveEvent();
+      if (!ev) return;
+      if (!confirm(`Supprimer l'événement « ${ev.name} » ?`)) return;
+      state.events = state.events.filter((e) => e.id !== ev.id);
+      state.activeEventId = null;
+      saveState(null, ev.id);
+      render();
+    });
+
+    document.getElementById("btn-export-pdf").addEventListener("click", () => {
+      window.print();
+    });
+
+    document.getElementById("btn-export-csv").addEventListener("click", () => {
+      const ev = getActiveEvent();
+      if (!ev) return;
+      const balances = computeBalances(ev);
+      const settlements = computeSettlements(ev, balances);
+      const rows = [
+        ["Événement", ev.name],
+        ["Date d'échéance", ev.dueDate || "Aucune"],
+        ["Devise", ev.currency],
+        [],
+        ["FACTURES", "Payeur", "Montant", "Nb participants"],
+        ...ev.expenses.map((x) => [
+          x.title,
+          ev.participants.find((p) => p.id === x.payerId)?.name || "",
+          String(x.amount).replace(".", ","),
+          String(x.shareIds.length)
+        ]),
+        [],
+        ["SOLDES", "Solde"],
+        ...ev.participants.map((p) => [p.name, String((balances[p.id] || 0).toFixed(2)).replace(".", ",")]),
+        [],
+        ["REMBOURSEMENTS", "Bénéficiaire", "Montant"],
+        ...settlements.map((t) => [t.from, t.to, String(t.amount.toFixed(2)).replace(".", ",")])
+      ];
+      const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `partage_${ev.name.toLowerCase().replace(/[^a-z0-9]+/gi, "_")}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("btn-share-whatsapp").addEventListener("click", () => {
+      const ev = getActiveEvent();
+      if (!ev) return;
+      const balances = computeBalances(ev);
+      const settlements = computeSettlements(ev, balances);
+      const lines = [
+        `📌 *${ev.name}*`,
+        ev.dueDate ? `Échéance : ${ev.dueDate}` : "",
+        `Total : ${formatMoney(ev.expenses.reduce((s, x) => s + x.amount, 0), ev.currency)}`,
+        "",
+        "💸 *Remboursements :*",
+        ...(settlements.length
+          ? settlements.map((t) => `• ${t.from} → ${t.to} : ${formatMoney(t.amount, ev.currency)}`)
+          : ["Tous les comptes sont équilibrés."])
+      ].filter(Boolean);
+      const url = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
+
+    render();
+
+    onSnapshot(eventsCol, (snap) => {
+      firestoreReady = true;
+      if (!snap.empty) {
+        const remoteEvents = snap.docs.map((d) => {
+          const data = d.data();
+          const updatedMs = data.updatedAt && typeof data.updatedAt.toMillis === "function"
+            ? data.updatedAt.toMillis()
+            : 0;
+          return {
+            id: d.id,
+            name: data.name || "Événement",
+            dueDate: data.dueDate || "",
+            currency: data.currency || "€",
+            identifiedId: data.identifiedId || "",
+            participants: Array.isArray(data.participants) ? data.participants : [],
+            expenses: Array.isArray(data.expenses) ? data.expenses : [],
+            settledTransfers: data.settledTransfers && typeof data.settledTransfers === "object" ? data.settledTransfers : {},
+            _updatedMs: updatedMs
+          };
+        }).sort((a, b) => (b._updatedMs || 0) - (a._updatedMs || 0));
+
+        // Preserve any local-only events not yet acknowledged by server if snapshot has pending local writes
+        const remoteIds = new Set(remoteEvents.map((e) => e.id));
+        const pendingLocal = snap.metadata.hasPendingWrites
+          ? state.events.filter((e) => !remoteIds.has(e.id))
+          : [];
+
+        state.events = [...pendingLocal, ...remoteEvents];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        setSyncStatus("ok", "Connecté à Firestore en temps réel (partage-6ba83)");
+        render();
+      } else {
+        // Push local events to Firestore if user created them before snapshot arrived
+        if (state.events.length && !snap.metadata.fromCache) {
+          const batch = writeBatch(db);
+          state.events.forEach((ev) => {
+            batch.set(doc(db, "events", ev.id), {
+              name: ev.name,
+              dueDate: ev.dueDate || "",
+              currency: ev.currency || "€",
+              identifiedId: ev.identifiedId || "",
+              participants: ev.participants || [],
+              expenses: ev.expenses || [],
+              settledTransfers: ev.settledTransfers || {},
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+          });
+          batch.commit().catch(() => {});
+        }
+        setSyncStatus("ok", "Firestore connecté (collection events vide — cache local actif)");
+      }
+    }, (err) => {
+      console.error("Firestore snapshot error:", err);
+      setSyncStatus("err", "Firestore inaccessible (vérifiez la base Firestore & les règles) — mode local");
+    });
+  </script>
+</body>
+</html>
